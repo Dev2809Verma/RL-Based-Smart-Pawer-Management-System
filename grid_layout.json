@@ -1,0 +1,21 @@
+{
+  "nodes": [
+    { "id": "bus",      "label": "Microgrid Bus",   "type": "bus",      "x": 0,   "y": 0   },
+    { "id": "pv1",      "label": "Solar PV 1",      "type": "source",   "x": -300,"y": -150 },
+    { "id": "pv2",      "label": "Solar PV 2",      "type": "source",   "x": -300,"y": 150 },
+    { "id": "wind",     "label": "Wind Farm",       "type": "source",   "x": -300,"y": 0   },
+    { "id": "bess",     "label": "BESS Storage",    "type": "storage",  "x": -100,"y": 0   },
+    { "id": "load1",    "label": "Consumer A",      "type": "load",     "x": 300,"y": -150 },
+    { "id": "load2",    "label": "Consumer B",      "type": "load",     "x": 300,"y": 150 },
+    { "id": "ev",       "label": "EV Charger",      "type": "load",     "x": 300,"y": 0   }
+  ],
+  "edges": [
+    { "from": "pv1",   "to": "bus", "label": "P →" },
+    { "from": "pv2",   "to": "bus", "label": "P →" },
+    { "from": "wind",  "to": "bus", "label": "P →" },
+    { "from": "bess",  "to": "bus", "label": "↔" },
+    { "from": "bus",   "to": "load1", "label": "← P" },
+    { "from": "bus",   "to": "load2", "label": "← P" },
+    { "from": "bus",   "to": "ev", "label": "← P" }
+  ]
+}

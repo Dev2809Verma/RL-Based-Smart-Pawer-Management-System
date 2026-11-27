@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Power Management System - Enterprise Edge Case Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card-bg: #0f172a;
+      --card-border: #1e293b;
+      --accent-cyan: #06b6d4;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-rose: #f43f5e;
+      --accent-purple: #a855f7;
+      --accent-blue: #3b82f6;
+    }
+    body {
+      background: radial-gradient(ellipse at 50% 10%, #0d1a33 0%, #050811 100%);
+      color: #f1f5f9;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 14px;
+      min-height: 100vh;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      transition: all 0.2s ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(6, 182, 212, 0.3);
+    }
+    .grid-canvas-container {
+      position: relative;
+      background: rgba(7, 11, 20, 0.95);
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 10px 35px -5px rgba(0, 0, 0, 0.7), inset 0 0 50px rgba(6, 182, 212, 0.03);
+    }
+    .log-terminal {
+      font-family: 'Fira Code', 'Cascadia Code', Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.55;
+    }
+    .log-terminal::-webkit-scrollbar {
+      width: 5px;
+    }
+    .log-terminal::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    .synchroscope-dial {
+      position: relative;
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 2px solid #334155;
+      background: #090d16;
+    }
+    .synchro-needle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 34px;
+      height: 3px;
+      background: #f43f5e;
+      transform-origin: 0% 50%;
+      transition: transform 0.05s linear;
+      box-shadow: 0 0 6px #f43f5e;
+    }
+    .fault-btn {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.18s ease;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .fault-btn:hover {
+      transform: translateY(-1px);
+    }
+    .node-toggle-btn {
+      padding: 2px 8px;
+      font-size: 10px;
+      font-weight: 800;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    input[type=range] {
+      accent-color: #06b6d4;
+    }
+  </style>
+</head>
+<body>
+
+<div class="max-w-7xl mx-auto space-y-3">
+
+  <header class="glass-card p-3.5 flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-cyan-500">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center text-cyan-400 text-xl font-bold shadow-lg shadow-cyan-500/20">
+        ⚡
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-black tracking-tight text-white">Smart Microgrid EMS — Interactive Node Control</h1>
+          <span id="microgridStatusPill" class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded-full font-bold">BUS ENERGIZED</span>
+          <span class="text-[10px] bg-purple-950 text-purple-300 border border-purple-800 px-2 py-0.5 rounded-full font-bold">Interactive Click-to-Trip</span>
+          <span class="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded-full font-bold">Safe-RL Active</span>
+        </div>
+        <p class="text-xs text-slate-400">💡 <b>Click ANY source or home on the map or cards below</b> to toggle it ON/OFF and watch the RL agent react!</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-2 bg-slate-900/90 px-3 py-1.5 rounded-xl border border-slate-700">
+        <span class="text-xs font-semibold text-slate-300">Bulk Grid:</span>
+        <button id="toggleGridBtn" onclick="requestGridToggle()" class="px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md bg-emerald-600 hover:bg-emerald-500 text-white">
+          <span id="gridDot" class="w-2 h-2 rounded-full bg-emerald-200 animate-ping"></span>
+          <span id="gridBtnText">CONNECTED</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-700">
+        <span class="text-xs font-semibold text-slate-300">BESS Mode:</span>
+        <select id="bessOverrideMode" onchange="setBessMode(this.value)" class="bg-slate-800 text-xs text-cyan-300 font-bold rounded-lg px-2 py-1 border border-slate-600 focus:outline-none">
+          <option value="auto">🤖 Auto (RL Arbitrage)</option>
+          <option value="force_charge">⚡ Force Charge (+10kW)</option>
+          <option value="force_discharge">🔻 Force Discharge (-10kW)</option>
+          <option value="idle">⏸ Force Idle (0kW)</option>
+        </select>
+      </div>
+
+      <button id="syncPill" onclick="forceCompleteSync()" title="Click to force instant connection" class="hidden items-center gap-1.5 bg-amber-950/90 hover:bg-amber-900 px-2.5 py-1.5 rounded-xl border border-amber-600 text-amber-300 text-xs font-semibold animate-pulse transition">
+        <span>🔄 PLL Syncing... (Click to Force Close)</span>
+      </button>
+
+      <div class="flex items-center gap-1 bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-700">
+        <button id="playBtn" onclick="togglePlay()" class="p-1 px-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold transition">⏸</button>
+        <button onclick="stepSim(1)" class="p-1 px-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold">⏭ +1h</button>
+        <span id="timeClock" class="text-xs font-mono text-cyan-300 px-1.5 border-l border-slate-700">12:00</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div class="glass-card p-2.5 border-l-4 border-l-emerald-500">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Frequency & RoCoF</div>
+      <div class="flex items-baseline gap-1 mt-0.5">
+        <span id="kpiFreq" class="text-lg font-black text-emerald-400 font-mono">50.00</span>
+        <span class="text-xs text-slate-400 font-mono">Hz</span>
+      </div>
+      <div class="text-[10px] text-slate-400 flex justify-between mt-0.5">
+        <span id="kpiRocof" class="text-slate-300 font-mono">df/dt: 0.00 Hz/s</span>
+        <span class="text-emerald-400 font-semibold">VSG Inertia</span>
+      </div>
+    </div>
+
+    <div class="glass-card p-2.5 border-l-4 border-l-cyan-500">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Voltage & Reactive Q</div>
+      <div class="flex items-baseline gap-1 mt-0.5">
+        <span id="kpiVoltage" class="text-lg font-black text-cyan-400 font-mono">1.000</span>
+        <span class="text-xs text-slate-400 font-mono">p.u.</span>
+      </div>
+      <div class="text-[10px] text-slate-400 flex justify-between mt-0.5">
+        <span id="kpiQ" class="text-slate-300 font-mono">Q: +1.2 kVAR</span>
+        <span id="kpiPf" class="text-cyan-300 font-mono">PF: 0.98</span>
+      </div>
+    </div>
+
+    <div id="kpiBatCard" class="glass-card p-2.5 border-l-4 border-l-blue-500">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold flex justify-between">
+        <span>BESS State of Charge</span>
+        <span id="kpiBatActionBadge" class="text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-blue-950 text-blue-300 border border-blue-800">DISCHARGING</span>
+      </div>
+      <div class="flex items-baseline gap-1 mt-0.5">
+        <span id="kpiSoc" class="text-lg font-black text-blue-400 font-mono">54.2</span>
+        <span class="text-xs text-slate-400 font-mono">%</span>
+        <span id="kpiBatKw" class="text-xs font-mono font-bold text-blue-300 ml-1">(-3.8 kW)</span>
+      </div>
+      <div class="text-[10px] text-slate-400 flex justify-between mt-0.5">
+        <span id="kpiTemp" class="text-blue-300 font-mono">28.4°C</span>
+        <span id="kpiHealth" class="text-emerald-400 font-mono">Health: 99.8%</span>
+      </div>
+    </div>
+
+    <div class="glass-card p-2.5 border-l-4 border-l-amber-500">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Grid Tariff (ToU)</div>
+      <div class="flex items-baseline gap-1 mt-0.5">
+        <span id="kpiTariff" class="text-lg font-black text-amber-400 font-mono">$0.24</span>
+        <span class="text-xs text-slate-400 font-mono">/kWh</span>
+      </div>
+      <div class="text-[10px] text-slate-400 flex justify-between mt-0.5">
+        <span id="kpiTariffZone" class="text-amber-300 font-bold">PEAK PERIOD</span>
+        <span id="kpiArbitrageAdvice" class="text-purple-300 font-semibold">Discharge Mode</span>
+      </div>
+    </div>
+
+    <div class="glass-card p-2.5 border-l-4 border-l-purple-500">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Microgrid Power Balance</div>
+      <div class="flex items-baseline gap-1 mt-0.5">
+        <span id="kpiGen" class="text-lg font-black text-purple-400 font-mono">24.5</span>
+        <span class="text-xs text-slate-400 font-mono">kW</span>
+      </div>
+      <div class="text-[10px] text-slate-400 flex justify-between mt-0.5">
+        <span id="kpiLoad" class="text-slate-300 font-mono">Load: 24.5 kW</span>
+        <span id="kpiRenewable" class="text-emerald-400 font-semibold">88% Clean</span>
+      </div>
+    </div>
+
+    <div class="glass-card p-2.5 border-l-4 border-l-rose-500">
+      <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Safe-RL Barrier Shield</div>
+      <div class="flex items-baseline gap-1 mt-0.5">
+        <span id="kpiCbfStatus" class="text-xs font-extrabold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">PERMISSIVE (SAFE)</span>
+      </div>
+      <div class="text-[10px] text-slate-400 flex justify-between mt-1">
+        <span>Saved by RL:</span>
+        <span id="kpiSavings" class="text-purple-300 font-bold font-mono">$18.40</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="glass-card p-3 border border-amber-900/50 bg-slate-950/70">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+          ☀️ Quick Scenarios & Contingency Injections
+        </span>
+        <span class="text-[11px] text-slate-400">Trigger test conditions or click nodes directly on the topology:</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="tripAllSources()" class="text-[10px] px-2.5 py-1 rounded-md bg-rose-950 hover:bg-rose-900 border border-rose-700 text-rose-300 font-bold transition flex items-center gap-1">
+          <span>⚠️</span> Trip ALL Sources (Blackout)
+        </button>
+        <button onclick="restoreAllNodes()" class="text-[10px] px-2.5 py-1 rounded-md bg-emerald-950 hover:bg-emerald-900 border border-emerald-700 text-emerald-300 font-bold transition flex items-center gap-1">
+          <span>🔄</span> Turn ALL Sources & Homes ON
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+      <button id="btnSolarSurplus" onclick="triggerSolarSurplus()" class="fault-btn bg-slate-900 text-emerald-300 hover:bg-emerald-950/50 hover:border-emerald-700">
+        <span>☀️⚡</span>
+        <div class="text-left">
+          <div>Solar Peak Surge</div>
+          <div class="text-[9px] text-emerald-400 font-normal">+28 kW (Forces Charge)</div>
+        </div>
+      </button>
+
+      <button id="btnNightValley" onclick="triggerNightValley()" class="fault-btn bg-slate-900 text-blue-300 hover:bg-blue-950/50 hover:border-blue-700">
+        <span>🌙💰</span>
+        <div class="text-left">
+          <div>Night Valley Rate</div>
+          <div class="text-[9px] text-blue-400 font-normal">$0.07/kWh (Cheap Grid Chg)</div>
+        </div>
+      </button>
+
+      <button id="faultCloudBtn" onclick="triggerFault('cloud_shock')" class="fault-btn bg-slate-900 text-yellow-300 hover:bg-yellow-950/50 hover:border-yellow-700">
+        <span>🌩️</span>
+        <div class="text-left">
+          <div>Cloud Transient</div>
+          <div class="text-[9px] text-slate-400 font-normal">-85% Solar Drop</div>
+        </div>
+      </button>
+
+      <button id="faultEvBtn" onclick="triggerFault('ev_surge')" class="fault-btn bg-slate-900 text-cyan-300 hover:bg-cyan-950/50 hover:border-cyan-700">
+        <span>⚡</span>
+        <div class="text-left">
+          <div>EV Charge Surge</div>
+          <div class="text-[9px] text-slate-400 font-normal">+12 kW Spike</div>
+        </div>
+      </button>
+
+      <button id="faultFeederBtn" onclick="triggerFault('feeder_trip')" class="fault-btn bg-slate-900 text-rose-300 hover:bg-rose-950/50 hover:border-rose-700">
+        <span>💥</span>
+        <div class="text-left">
+          <div>Feeder Overload</div>
+          <div class="text-[9px] text-slate-400 font-normal">Line Trip</div>
+        </div>
+      </button>
+
+      <button id="faultCyberBtn" onclick="triggerFault('cyber_attack')" class="fault-btn bg-slate-900 text-purple-300 hover:bg-purple-950/50 hover:border-purple-700">
+        <span>👾</span>
+        <div class="text-left">
+          <div>Cyber Attack</div>
+          <div class="text-[9px] text-slate-400 font-normal">FDIA Telemetry Spoof</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- 🌱 Sustainable vs Non-Sustainable Savings & Impact Dashboard -->
+  <div class="glass-card p-3 border border-emerald-900/60 bg-gradient-to-r from-slate-950 via-emerald-950/20 to-slate-950">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+          🌱 Sustainable vs Non-Sustainable Savings
+        </span>
+        <span class="text-[11px] text-slate-400">Financial & environmental savings from Solar & Wind replacing Fossil / Diesel generation:</span>
+      </div>
+      <div class="flex items-center gap-2 text-[10px]">
+        <span class="bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded-full font-bold">LCOE Displaced</span>
+        <span class="bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded-full font-bold">Zero Emission</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <!-- 1. Money Saved -->
+      <div class="bg-slate-900/80 p-2.5 rounded-xl border border-emerald-900/50 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase">
+          <span>Net Money Saved</span>
+          <span class="text-emerald-400 font-bold">💰 vs Diesel</span>
+        </div>
+        <div class="flex items-baseline gap-1 mt-1">
+          <span id="sustainableMoneySaved" class="text-xl font-black text-emerald-400 font-mono">$38.45</span>
+          <span class="text-[10px] text-slate-400 font-mono">USD</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-1 flex justify-between">
+          <span>Hourly Offset Rate:</span>
+          <span id="sustainableHourlyRate" class="text-emerald-300 font-mono font-semibold">+$4.20/hr</span>
+        </div>
+      </div>
+
+      <!-- 2. Clean Energy Displaced -->
+      <div class="bg-slate-900/80 p-2.5 rounded-xl border border-cyan-900/50 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase">
+          <span>Clean Energy Utilized</span>
+          <span class="text-cyan-400 font-bold">☀️💨 Solar+Wind</span>
+        </div>
+        <div class="flex items-baseline gap-1 mt-1">
+          <span id="sustainableEnergyDelivered" class="text-xl font-black text-cyan-400 font-mono">124.6</span>
+          <span class="text-[10px] text-slate-400 font-mono">kWh</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-1 flex justify-between">
+          <span>Renewable Share:</span>
+          <span id="sustainableCleanShare" class="text-cyan-300 font-mono font-semibold">88% Clean</span>
+        </div>
+      </div>
+
+      <!-- 3. CO2 Avoided -->
+      <div class="bg-slate-900/80 p-2.5 rounded-xl border border-teal-900/50 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase">
+          <span>CO₂ Emissions Avoided</span>
+          <span class="text-teal-400 font-bold">🌿 Clean Air</span>
+        </div>
+        <div class="flex items-baseline gap-1 mt-1">
+          <span id="sustainableCarbonSaved" class="text-xl font-black text-teal-400 font-mono">81.0</span>
+          <span class="text-[10px] text-slate-400 font-mono">kg CO₂</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-1 flex justify-between">
+          <span>Avoided Fuel Burn:</span>
+          <span id="sustainableFuelSaved" class="text-teal-300 font-mono font-semibold">~31.2 L</span>
+        </div>
+      </div>
+
+      <!-- 4. Non-Sustainable Cost Avoided -->
+      <div class="bg-slate-900/80 p-2.5 rounded-xl border border-amber-900/50 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-[10px] text-slate-400 font-bold uppercase">
+          <span>Avoided Fossil Cost</span>
+          <span class="text-amber-400 font-bold">⛽ Peaker/Diesel</span>
+        </div>
+        <div class="flex items-baseline gap-1 mt-1">
+          <span id="sustainableFossilDisplaced" class="text-xl font-black text-amber-400 font-mono">$56.07</span>
+          <span class="text-[10px] text-slate-400 font-mono">Gross</span>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-1 flex justify-between">
+          <span>Peaker Baseline:</span>
+          <span class="text-amber-300 font-mono font-semibold">$0.38/kWh Avg</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-canvas-container">
+    <div class="absolute top-2.5 left-3.5 z-10 flex items-center gap-2">
+      <span class="text-[11px] font-extrabold uppercase tracking-wide text-slate-200 bg-slate-900/90 px-2.5 py-1 rounded-md border border-slate-700/80 backdrop-blur">
+        🌐 Microgrid Topology & Multi-Bus Active / Reactive Power Flow (CLICK ANY NODE TO TOGGLE)
+      </span>
+    </div>
+
+    <div id="synchroscopeBox" class="absolute top-2.5 right-3.5 z-10 hidden flex items-center gap-3 bg-slate-950/95 p-2 rounded-xl border border-amber-500/70 shadow-2xl backdrop-blur">
+      <div class="synchroscope-dial flex items-center justify-center">
+        <div id="synchroNeedle" class="synchro-needle"></div>
+        <div class="text-[8px] font-mono text-slate-400 absolute top-1">0° (SYNC)</div>
+        <div class="w-2 h-2 rounded-full bg-cyan-400 z-10"></div>
+      </div>
+      <div class="text-left space-y-0.5">
+        <div class="text-[11px] font-black text-amber-400 flex items-center gap-1.5">
+          <span>IEEE 1547 Synchroscope</span>
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+        </div>
+        <div class="text-[10px] font-mono text-slate-300" id="syncPhaseDiff">Δθ: 140.0°</div>
+        <div class="text-[10px] font-mono text-slate-300" id="syncFreqDiff">Δf: +0.25 Hz</div>
+        <div class="text-[9px] font-bold text-amber-300" id="syncStatusMsg">Ramping Inverter Governors...</div>
+      </div>
+    </div>
+
+    <canvas id="gridCanvas" class="w-full block cursor-pointer" height="520"></canvas>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+    <div class="glass-card p-3 space-y-2.5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+        <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+          🏭 Generation Fleet (Click to Toggle)
+        </h3>
+        <span class="text-xs font-mono text-cyan-400" id="valGenSummary">24.5 kW</span>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-xs hover:border-slate-600 transition">
+        <div>
+          <div class="font-bold text-slate-200 flex items-center gap-1">⚡ Main Grid Substation</div>
+          <div class="text-[10px] text-slate-400" id="mainGridDetails">P: 10.0 kW | Tariff: $0.24/kWh</div>
+        </div>
+        <button id="cardBtnMainGrid" onclick="toggleNode('mainGrid')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+          ONLINE
+        </button>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-xs hover:border-slate-600 transition">
+        <div>
+          <div class="font-bold text-yellow-300 flex items-center gap-1">☀️ Solar PV Farm (30 kW)</div>
+          <div class="text-[10px] text-slate-400" id="solarCardMeta">Volt-VAR Support Active</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-mono font-bold text-yellow-400" id="valSolar">12.5 kW</span>
+          <button id="cardBtnSolar" onclick="toggleNode('solar')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+            ON
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-xs hover:border-slate-600 transition">
+        <div>
+          <div class="font-bold text-cyan-300 flex items-center gap-1">💨 Wind Turbines (25 kW)</div>
+          <div class="text-[10px] text-slate-400" id="windCardMeta">Aerodynamic Turbines</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-mono font-bold text-cyan-400" id="valWind">8.2 kW</span>
+          <button id="cardBtnWind" onclick="toggleNode('wind')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+            ON
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-xs hover:border-slate-600 transition">
+        <div>
+          <div class="font-bold text-orange-300 flex items-center gap-1">🔥 Thermal Gas Peaker (20 kW)</div>
+          <div class="text-[10px] text-slate-400" id="thermalCardMeta">Fuel: $0.14/kWh</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="badgeThermal" class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-slate-800 text-slate-400">STANDBY</span>
+          <button id="cardBtnThermal" onclick="toggleNode('thermal')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+            ARMED
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 flex items-center justify-between text-xs hover:border-slate-600 transition">
+        <div>
+          <div class="font-bold text-rose-300 flex items-center gap-1">⛽ Diesel Peaker Gen (15 kW)</div>
+          <div class="text-[10px] text-slate-400" id="dieselCardMeta">Emergency: $0.45/kWh</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="badgeDiesel" class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-slate-800 text-slate-400">COLD RES</span>
+          <button id="cardBtnDiesel" onclick="toggleNode('diesel')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+            ARMED
+          </button>
+        </div>
+      </div>
+
+      <div id="bessFleetCard" class="bg-slate-900/70 p-2 rounded-lg border border-blue-900/50 flex items-center justify-between text-xs hover:border-blue-700 transition">
+        <div>
+          <div class="font-bold text-blue-300 flex items-center gap-1">🔋 Central BESS Storage (50 kWh)</div>
+          <div class="text-[10px] text-slate-400" id="bessDetails">Eff: 95% | Temp: 28.4°C</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="badgeBess" class="text-[10px] px-2 py-0.5 rounded font-bold bg-blue-950 text-blue-400 border border-blue-800">DISCHARGING</span>
+          <button id="cardBtnBess" onclick="toggleNode('battery')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+            ONLINE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="glass-card p-3 space-y-2.5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+        <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+          🏡 Residential Demands (Click to Toggle)
+        </h3>
+        <span class="text-xs font-mono text-amber-400" id="valLoadSummary">24.5 kW</span>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 space-y-1 text-xs hover:border-slate-600 transition">
+        <div class="flex items-center justify-between">
+          <div class="font-bold text-purple-300 flex items-center gap-1">🚗 Home 1: Villa & EV Charger</div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold text-purple-400" id="valHome1">7.2 kW</span>
+            <button id="cardBtnHome1" onclick="toggleNode('home1')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+              POWERED
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] text-slate-400">
+          <span>Base Load:</span>
+          <input type="range" min="1" max="18" step="0.5" value="7.2" id="sliderHome1" oninput="updateHomeLoad(0, this.value)" class="w-full h-1 bg-slate-700 rounded">
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 space-y-1 text-xs hover:border-slate-600 transition">
+        <div class="flex items-center justify-between">
+          <div class="font-bold text-slate-200">🏡 Home 2: Eco-Home (Heat Pump)</div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold text-amber-400" id="valHome2">3.8 kW</span>
+            <button id="cardBtnHome2" onclick="toggleNode('home2')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+              POWERED
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] text-slate-400">
+          <span>Base Load:</span>
+          <input type="range" min="1" max="10" step="0.5" value="3.8" id="sliderHome2" oninput="updateHomeLoad(1, this.value)" class="w-full h-1 bg-slate-700 rounded">
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 space-y-1 text-xs hover:border-slate-600 transition">
+        <div class="flex items-center justify-between">
+          <div class="font-bold text-slate-200">🏘️ Home 3: Suburban AC House</div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold text-amber-400" id="valHome3">5.5 kW</span>
+            <button id="cardBtnHome3" onclick="toggleNode('home3')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+              POWERED
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] text-slate-400">
+          <span>Base Load:</span>
+          <input type="range" min="1" max="14" step="0.5" value="5.5" id="sliderHome3" oninput="updateHomeLoad(2, this.value)" class="w-full h-1 bg-slate-700 rounded">
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 p-2 rounded-lg border border-slate-800 space-y-1 text-xs hover:border-slate-600 transition">
+        <div class="flex items-center justify-between">
+          <div class="font-bold text-rose-300">🏢 Home 4: Healthcare Clinic</div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold text-amber-400" id="valHome4">6.3 kW</span>
+            <button id="cardBtnHome4" onclick="toggleNode('home4')" class="node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900">
+              POWERED
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] text-slate-400">
+          <span>Base Load:</span>
+          <input type="range" min="2" max="16" step="0.5" value="6.3" id="sliderHome4" oninput="updateHomeLoad(3, this.value)" class="w-full h-1 bg-slate-700 rounded">
+        </div>
+      </div>
+    </div>
+
+    <div class="glass-card p-3 flex flex-col h-full space-y-2 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+        <h3 class="text-xs font-bold text-white flex items-center gap-1.5">
+          🧠 Safe-RL & CBF Decision Telemetry
+        </h3>
+        <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono">Lagrangian QP</span>
+      </div>
+
+      <div class="bg-slate-950 p-2 rounded-lg border border-slate-800/80 space-y-1 text-[11px]">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Battery Operating Mode:</span>
+          <span id="xaiBatStatus" class="text-blue-300 font-mono font-bold">DISCHARGING (-3.8 kW)</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Arbitrage Economic Reason:</span>
+          <span id="xaiBatReason" class="text-purple-300 font-mono">Peak Tariff ($0.24/kWh)</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Active Online Fleet:</span>
+          <span id="xaiOnlineCount" class="text-emerald-400 font-mono">6 Sources, 4 Homes</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">CBF Frequency Boundary:</span>
+          <span class="text-emerald-400 font-mono">[49.50 Hz &le; f &le; 50.50 Hz]</span>
+        </div>
+      </div>
+
+      <div id="logTerminal" class="log-terminal flex-1 overflow-y-auto bg-slate-950 p-2 rounded-lg border border-slate-800/80 text-slate-300 space-y-1 max-h-56">
+        <div class="text-cyan-400">[INIT] Multi-Objective Microgrid EMS Engine Online.</div>
+        <div class="text-emerald-400">[INTERACTIVE] You can CLICK on ANY power plant or home directly on the map or in the cards to trip/restore it!</div>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+const simState = {
+  timeStep: 12,
+  isPlaying: true,
+  mainGridOnline: true,
+  pllSyncing: false,
+  pllProgress: 0,
+  pllPhaseDiff: 0,
+  pllTimer: null,
+  v2gEnabled: true,
+  bessOverride: 'auto',
+  
+  nodeEnabled: {
+    mainGrid: true,
+    solar: true,
+    wind: true,
+    thermal: true,
+    diesel: true,
+    battery: true,
+    home1: true,
+    home2: true,
+    home3: true,
+    home4: true
+  },
+
+  faults: {
+    cloudShock: false,
+    evSurge: false,
+    feederTrip: false,
+    cyberAttack: false,
+    blackStart: false,
+    solarSurplus: false,
+    nightValley: false
+  },
+
+  frequency: 50.00,
+  rocof: 0.00,
+  voltage: 1.000,
+  reactivePowerQ: 1.2,
+  powerFactor: 0.98,
+  savingsTotal: 18.40,
+  currentPrice: 0.24,
+  sustainableSavings: {
+    totalMoneySaved: 38.45,
+    cleanKwhDelivered: 124.6,
+    co2AvoidedKg: 81.0,
+    fossilCostAvoided: 56.07
+  },
+
+  plants: {
+    mainGrid: { name: 'Main Grid', currentKw: 10.0, currentQ: 2.1, price: 0.24, color: '#f59e0b' },
+    solar:    { name: 'Solar PV',   currentKw: 12.5, currentQ: 0.5, maxKw: 30.0, color: '#eab308' },
+    wind:     { name: 'Wind Farm',  currentKw: 8.2,  currentQ: 0.3, maxKw: 25.0, color: '#06b6d4' },
+    thermal:  { name: 'Thermal',    currentKw: 0.0,  currentQ: 0.0, maxKw: 20.0, color: '#f97316' },
+    diesel:   { name: 'Diesel Gen', currentKw: 0.0,  currentQ: 0.0, maxKw: 15.0, color: '#ef4444' }
+  },
+
+  bess: {
+    capacityKwh: 50.0,
+    soc: 0.542,
+    powerKw: -3.8,
+    reactiveQ: 1.5,
+    tempC: 28.4,
+    health: 99.82,
+    cycles: 144.2
+  },
+
+  ev: {
+    capacityKwh: 60.0,
+    soc: 0.78,
+    powerKw: 0.0,
+    maxChargeKw: 11.0,
+    contractPrice: 0.35,
+    isV2GActive: false
+  },
+
+  homes: [
+    { id: 1, key: 'home1', name: 'Home 1: Villa (EV)',   baseKw: 7.2, currentKw: 7.2, deliveredKw: 7.2, isShed: false, powerQ: 1.5, priority: 2 },
+    { id: 2, key: 'home2', name: 'Home 2: Eco-Home',     baseKw: 3.8, currentKw: 3.8, deliveredKw: 3.8, isShed: false, powerQ: 1.8, priority: 3 },
+    { id: 3, key: 'home3', name: 'Home 3: Suburban AC',  baseKw: 5.5, currentKw: 5.5, deliveredKw: 5.5, isShed: false, powerQ: 2.2, priority: 4 },
+    { id: 4, key: 'home4', name: 'Home 4: Critical Care',baseKw: 6.3, currentKw: 6.3, deliveredKw: 6.3, isShed: false, powerQ: 1.0, priority: 1 }
+  ],
+
+  busEnergized: true,
+  wasBlackout: false,
+  particles: [],
+  hoveredNodeKey: null
+};
+
+const canvas = document.getElementById('gridCanvas');
+const ctx = canvas.getContext('2d');
+let nodes = {};
+
+function resizeCanvas() {
+  const w = canvas.width = canvas.parentElement.clientWidth;
+  const h = canvas.height = 520;
+  const cx = w * 0.48;
+  const cy = h * 0.48;
+
+  nodes = {
+    hub:      { key: 'hub',      x: cx, y: cy, label: 'CENTRAL MICROGRID BUS (50Hz / 400V)', icon: '⚡', color: '#06b6d4', r: 26, isToggleable: false },
+    mainGrid: { key: 'mainGrid', x: w * 0.12, y: h * 0.16, label: 'Main Substation Grid', icon: '🏭', color: '#f59e0b', r: 22, isToggleable: true },
+    solar:    { key: 'solar',    x: w * 0.10, y: h * 0.48, label: 'Solar PV Farm',       icon: '☀️', color: '#eab308', r: 22, isToggleable: true },
+    wind:     { key: 'wind',     x: w * 0.14, y: h * 0.80, label: 'Wind Power Plant',    icon: '💨', color: '#06b6d4', r: 22, isToggleable: true },
+    thermal:  { key: 'thermal',  x: w * 0.36, y: h * 0.14, label: 'Thermal Gas Peaker',  icon: '🔥', color: '#f97316', r: 20, isToggleable: true },
+    diesel:   { key: 'diesel',   x: w * 0.36, y: h * 0.84, label: 'Diesel Peaker Gen',   icon: '⛽', color: '#ef4444', r: 20, isToggleable: true },
+    battery:  { key: 'battery',  x: w * 0.48, y: h * 0.84, label: 'Central BESS Storage',icon: '🔋', color: '#3b82f6', r: 22, isToggleable: true },
+
+    home1:    { key: 'home1',    x: w * 0.86, y: h * 0.16, label: 'Home 1: Villa (V2G EV)',icon: '🚗', color: '#a855f7', r: 22, isToggleable: true },
+    home2:    { key: 'home2',    x: w * 0.88, y: h * 0.38, label: 'Home 2: Eco-Home',      icon: '🏡', color: '#10b981', r: 20, isToggleable: true },
+    home3:    { key: 'home3',    x: w * 0.88, y: h * 0.60, label: 'Home 3: Suburban AC',   icon: '🏘️', color: '#10b981', r: 20, isToggleable: true },
+    home4:    { key: 'home4',    x: w * 0.86, y: h * 0.82, label: 'Home 4: Essential Care',icon: '🏢', color: '#f43f5e', r: 22, isToggleable: true }
+  };
+}
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+  let foundKey = null;
+  for (const k in nodes) {
+    const n = nodes[k];
+    if (n.isToggleable && Math.hypot(mouseX - n.x, mouseY - n.y) <= n.r + 8) {
+      foundKey = k;
+      break;
+    }
+  }
+
+  simState.hoveredNodeKey = foundKey;
+  canvas.style.cursor = foundKey ? 'pointer' : 'default';
+});
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const mouseY = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+  for (const k in nodes) {
+    const n = nodes[k];
+    if (n.isToggleable && Math.hypot(mouseX - n.x, mouseY - n.y) <= n.r + 10) {
+      toggleNode(k);
+      break;
+    }
+  }
+});
+
+function toggleNode(nodeKey) {
+  if (nodeKey === 'mainGrid') {
+    requestGridToggle();
+    return;
+  }
+
+  simState.nodeEnabled[nodeKey] = !simState.nodeEnabled[nodeKey];
+  const isNowOn = simState.nodeEnabled[nodeKey];
+  const node = nodes[nodeKey];
+
+  if (isNowOn) {
+    addLogMessage(`🔌 [RESTORED] ${node.label} switched ON! Production/Consumption restored according to nature.`);
+  } else {
+    addLogMessage(`⚠️ [TRIPPED / SHUTDOWN] ${node.label} switched OFF by operator! Output/Load dropped to 0 kW.`);
+  }
+
+  runSafeRLDispatch();
+}
+
+function tripAllSources() {
+  simState.mainGridOnline = false;
+  simState.nodeEnabled.mainGrid = false;
+  simState.nodeEnabled.solar = false;
+  simState.nodeEnabled.wind = false;
+  simState.nodeEnabled.thermal = false;
+  simState.nodeEnabled.diesel = false;
+  simState.nodeEnabled.battery = false;
+  if (simState.pllTimer) {
+    clearInterval(simState.pllTimer);
+    simState.pllTimer = null;
+  }
+  simState.pllSyncing = false;
+  addLogMessage("⚠️ [OPERATOR ACTION] ALL sources tripped offline! Simulating zero-generation blackout scenario.");
+  runSafeRLDispatch();
+}
+
+function restoreAllNodes() {
+  for (const k in simState.nodeEnabled) {
+    simState.nodeEnabled[k] = true;
+  }
+  simState.faults.feederTrip = false;
+  simState.faults.cyberAttack = false;
+  simState.faults.cloudShock = false;
+  simState.faults.evSurge = false;
+  simState.faults.solarSurplus = false;
+  simState.faults.nightValley = false;
+  unhighlightButton('btnSolarSurplus');
+  unhighlightButton('btnNightValley');
+  unhighlightButton('faultCloudBtn');
+  unhighlightButton('faultEvBtn');
+  unhighlightButton('faultFeederBtn');
+  unhighlightButton('faultCyberBtn');
+  simState.mainGridOnline = true;
+  if (simState.pllTimer) {
+    clearInterval(simState.pllTimer);
+    simState.pllTimer = null;
+  }
+  simState.pllSyncing = false;
+  addLogMessage("🔄 [ALL RESTORED] Every power plant and home reconnected to nominal state.");
+  runSafeRLDispatch();
+}
+
+function getActiveWires() {
+  const isCharging = simState.bess.powerKw > 0;
+  const isBusLive = simState.busEnergized;
+
+  return [
+    { 
+      from: nodes.mainGrid, to: nodes.hub, 
+      flow: (simState.mainGridOnline && simState.nodeEnabled.mainGrid && !simState.pllSyncing) ? simState.plants.mainGrid.currentKw : 0, 
+      color: '#f59e0b', 
+      active: simState.mainGridOnline && simState.nodeEnabled.mainGrid && !simState.pllSyncing && simState.plants.mainGrid.currentKw > 0.1 
+    },
+    { 
+      from: nodes.solar, to: nodes.hub, 
+      flow: simState.nodeEnabled.solar ? simState.plants.solar.currentKw : 0, 
+      color: '#eab308', 
+      active: simState.nodeEnabled.solar && simState.plants.solar.currentKw > 0.1 
+    },
+    { 
+      from: nodes.wind, to: nodes.hub, 
+      flow: simState.nodeEnabled.wind ? simState.plants.wind.currentKw : 0, 
+      color: '#06b6d4', 
+      active: simState.nodeEnabled.wind && simState.plants.wind.currentKw > 0.1 
+    },
+    { 
+      from: nodes.thermal, to: nodes.hub, 
+      flow: simState.nodeEnabled.thermal ? simState.plants.thermal.currentKw : 0, 
+      color: '#f97316', 
+      active: simState.nodeEnabled.thermal && simState.plants.thermal.currentKw > 0.1 
+    },
+    { 
+      from: nodes.diesel, to: nodes.hub, 
+      flow: simState.nodeEnabled.diesel ? simState.plants.diesel.currentKw : 0, 
+      color: '#ef4444', 
+      active: simState.nodeEnabled.diesel && simState.plants.diesel.currentKw > 0.1 
+    },
+    {
+      from: isCharging ? nodes.hub : nodes.battery,
+      to:   isCharging ? nodes.battery : nodes.hub,
+      flow: simState.nodeEnabled.battery ? Math.abs(simState.bess.powerKw) : 0,
+      color: isCharging ? '#10b981' : '#3b82f6',
+      active: simState.nodeEnabled.battery && Math.abs(simState.bess.powerKw) > 0.1 && (isCharging ? isBusLive : true)
+    },
+    {
+      from: simState.ev.powerKw < 0 ? nodes.home1 : nodes.hub,
+      to:   simState.ev.powerKw < 0 ? nodes.hub : nodes.home1,
+      flow: simState.nodeEnabled.home1 ? (simState.ev.powerKw < 0 ? Math.abs(simState.ev.powerKw) : (isBusLive ? simState.homes[0].deliveredKw : 0)) : 0,
+      color: simState.ev.powerKw < 0 ? '#a855f7' : '#10b981',
+      active: simState.nodeEnabled.home1 && (simState.ev.powerKw < 0 ? true : (isBusLive && simState.homes[0].deliveredKw > 0.1))
+    },
+    { 
+      from: nodes.hub, to: nodes.home2, 
+      flow: (isBusLive && simState.nodeEnabled.home2) ? simState.homes[1].deliveredKw : 0, 
+      color: '#10b981', 
+      active: isBusLive && simState.nodeEnabled.home2 && simState.homes[1].deliveredKw > 0.1 
+    },
+    { 
+      from: nodes.hub, to: nodes.home3, 
+      flow: (isBusLive && simState.nodeEnabled.home3) ? simState.homes[2].deliveredKw : 0, 
+      color: '#10b981', 
+      active: isBusLive && simState.nodeEnabled.home3 && simState.homes[2].deliveredKw > 0.1 
+    },
+    { 
+      from: nodes.hub, to: nodes.home4, 
+      flow: (isBusLive && simState.nodeEnabled.home4) ? simState.homes[3].deliveredKw : 0, 
+      color: '#10b981', 
+      active: isBusLive && simState.nodeEnabled.home4 && simState.homes[3].deliveredKw > 0.1 
+    }
+  ];
+}
+
+function updateAndDrawParticles() {
+  if (!simState.busEnergized) {
+    simState.particles = [];
+    return;
+  }
+  const wires = getActiveWires();
+  wires.forEach(wire => {
+    if (wire.active && wire.flow > 0.2) {
+      if (Math.random() < Math.min(0.28, wire.flow * 0.016)) {
+        simState.particles.push({
+          x1: wire.from.x, y1: wire.from.y,
+          x2: wire.to.x,   y2: wire.to.y,
+          progress: 0,
+          speed: 0.009 + Math.min(0.02, wire.flow * 0.0007),
+          color: wire.color,
+          size: Math.max(2.5, Math.min(5, wire.flow * 0.28))
+        });
+      }
+    }
+  });
+
+  for (let i = simState.particles.length - 1; i >= 0; i--) {
+    const p = simState.particles[i];
+    p.progress += p.speed;
+    if (p.progress >= 1) {
+      simState.particles.splice(i, 1);
+      continue;
+    }
+    const curX = p.x1 + (p.x2 - p.x1) * p.progress;
+    const curY = p.y1 + (p.y2 - p.y1) * p.progress;
+
+    ctx.save();
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(curX, curY, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function renderCanvas() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const wires = getActiveWires();
+
+  wires.forEach(wire => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(wire.from.x, wire.from.y);
+    ctx.lineTo(wire.to.x, wire.to.y);
+
+    if (wire.active) {
+      ctx.strokeStyle = wire.color;
+      ctx.lineWidth = Math.min(5, Math.max(1.8, wire.flow * 0.28));
+      ctx.shadowColor = wire.color;
+      ctx.shadowBlur = 6;
+    } else {
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 6]);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    if (wire.active && wire.flow > 0.1) {
+      const midX = (wire.from.x + wire.to.x) / 2;
+      const midY = (wire.from.y + wire.to.y) / 2 - 8;
+      ctx.save();
+      ctx.font = '9px monospace';
+      ctx.fillStyle = wire.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${wire.flow.toFixed(1)} kW`, midX, midY);
+      ctx.restore();
+    }
+  });
+
+  updateAndDrawParticles();
+
+  Object.keys(nodes).forEach(key => {
+    const n = nodes[key];
+    const isHub = key === 'hub';
+    const isNodeEnabled = (key === 'mainGrid') ? (simState.mainGridOnline && simState.nodeEnabled.mainGrid) : (isHub ? simState.busEnergized : simState.nodeEnabled[key]);
+    const isHovered = simState.hoveredNodeKey === key;
+
+    ctx.save();
+    
+    if (isHovered && n.isToggleable) {
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r + 9, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.r + (isHub ? 8 : 4), 0, Math.PI * 2);
+    ctx.fillStyle = isHub ? (simState.busEnergized ? 'rgba(6, 182, 212, 0.12)' : 'rgba(239, 68, 68, 0.15)') : (isNodeEnabled ? 'rgba(255, 255, 255, 0.04)' : 'rgba(239, 68, 68, 0.05)');
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+
+    if (isHub && !simState.busEnergized) {
+      ctx.fillStyle = '#1c0f13';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([4, 4]);
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 12;
+    } else if (!isNodeEnabled) {
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([4, 4]);
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 4;
+    } else if (key === 'battery' && simState.bess.powerKw > 0) {
+      ctx.fillStyle = '#06281e';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#10b981';
+      ctx.shadowBlur = 10;
+    } else {
+      ctx.fillStyle = '#0a0f1d';
+      ctx.strokeStyle = n.color;
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = n.color;
+      ctx.shadowBlur = 10;
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = isHub ? '17px sans-serif' : '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (!isNodeEnabled && !isHub) {
+      ctx.globalAlpha = 0.45;
+    }
+    ctx.fillText(isHub ? (simState.busEnergized ? '⚡' : '⚠️') : n.icon, n.x, n.y);
+    ctx.globalAlpha = 1.0;
+
+    ctx.font = 'bold 10px system-ui';
+    ctx.fillStyle = isHub ? (simState.busEnergized ? '#f8fafc' : '#f87171') : (isNodeEnabled ? '#f8fafc' : '#94a3b8');
+    ctx.textAlign = 'center';
+    ctx.fillText(isHub ? (simState.busEnergized ? n.label : 'CENTRAL BUS (DEAD / BLACKOUT)') : n.label, n.x, n.y + n.r + 13);
+
+    ctx.font = '9px monospace';
+    ctx.fillStyle = isHub ? (simState.busEnergized ? '#94a3b8' : '#ef4444') : (isNodeEnabled ? '#94a3b8' : '#ef4444');
+    let sub = '';
+
+    if (isHub) {
+      sub = simState.busEnergized ? `${simState.frequency.toFixed(2)} Hz | ${simState.voltage.toFixed(3)} pu` : '0.00 Hz | 0.000 pu [0 kW]';
+    } else if (!isNodeEnabled) {
+      sub = '⛔ OFF / TRIPPED';
+    } else if (key === 'mainGrid') {
+      sub = simState.mainGridOnline ? `${simState.plants.mainGrid.currentKw.toFixed(1)} kW` : (simState.pllSyncing ? 'SYNCING...' : 'TRIPPED [OFF]');
+    } else if (key === 'solar') {
+      sub = `${simState.plants.solar.currentKw.toFixed(1)} kW`;
+    } else if (key === 'wind') {
+      sub = `${simState.plants.wind.currentKw.toFixed(1)} kW`;
+    } else if (key === 'thermal') {
+      sub = simState.plants.thermal.currentKw > 0 ? `${simState.plants.thermal.currentKw.toFixed(1)} kW` : 'STANDBY';
+    } else if (key === 'diesel') {
+      sub = simState.plants.diesel.currentKw > 0 ? `${simState.plants.diesel.currentKw.toFixed(1)} kW` : 'COLD RES';
+    } else if (key === 'battery') {
+      const p = simState.bess.powerKw;
+      sub = `${(simState.bess.soc * 100).toFixed(0)}% | ${p > 0 ? '⚡ CHG +' + p.toFixed(1) : p < 0 ? '🔻 DISCH ' + Math.abs(p).toFixed(1) : 'IDLE'} kW`;
+    } else if (key === 'home1') {
+      sub = !simState.busEnergized ? '0.0 kW [BLACKOUT]' : (simState.ev.powerKw < 0 ? `V2G: ${Math.abs(simState.ev.powerKw).toFixed(1)} kW` : (simState.homes[0].isShed ? `${simState.homes[0].deliveredKw.toFixed(1)} kW [SHED]` : `${simState.homes[0].deliveredKw.toFixed(1)} kW`));
+    } else if (key === 'home2') {
+      sub = !simState.busEnergized ? '0.0 kW [BLACKOUT]' : (simState.homes[1].isShed ? `${simState.homes[1].deliveredKw.toFixed(1)} kW [SHED]` : `${simState.homes[1].deliveredKw.toFixed(1)} kW`);
+    } else if (key === 'home3') {
+      sub = !simState.busEnergized ? '0.0 kW [BLACKOUT]' : (simState.homes[2].isShed ? `${simState.homes[2].deliveredKw.toFixed(1)} kW [SHED]` : `${simState.homes[2].deliveredKw.toFixed(1)} kW`);
+    } else if (key === 'home4') {
+      sub = !simState.busEnergized ? '0.0 kW [BLACKOUT]' : (simState.homes[3].isShed ? `${simState.homes[3].deliveredKw.toFixed(1)} kW [SHED]` : `${simState.homes[3].deliveredKw.toFixed(1)} kW`);
+    }
+
+    ctx.fillText(sub, n.x, n.y + n.r + 24);
+
+    if (isHovered && n.isToggleable) {
+      ctx.font = '8px sans-serif';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(isNodeEnabled ? 'Click to Turn OFF' : 'Click to Turn ON', n.x, n.y + n.r + 34);
+    }
+
+    ctx.restore();
+  });
+
+  requestAnimationFrame(renderCanvas);
+}
+requestAnimationFrame(renderCanvas);
+
+function getDynamicTariff(hour) {
+  if (simState.faults.nightValley) return 0.07;
+  if (hour >= 0 && hour <= 6) return 0.07;
+  if (hour >= 17 && hour <= 21) return 0.32;
+  if (hour >= 22) return 0.12;
+  return 0.18;
+}
+
+function computeEnvironmentalRenewables() {
+  const h = simState.timeStep;
+  let solarFactor = 0;
+  if (h >= 6 && h <= 18) {
+    solarFactor = Math.sin(((h - 6) / 12) * Math.PI);
+  }
+
+  let boost = simState.faults.solarSurplus ? 1.8 : 1.0;
+  if (simState.faults.cloudShock) solarFactor *= 0.15;
+
+  if (!simState.nodeEnabled.solar) {
+    simState.plants.solar.currentKw = 0.0;
+  } else {
+    simState.plants.solar.currentKw = Math.max(0, Number((simState.plants.solar.maxKw * solarFactor * boost + (Math.random() * 0.4 - 0.2)).toFixed(1)));
+  }
+
+  if (!simState.nodeEnabled.wind) {
+    simState.plants.wind.currentKw = 0.0;
+  } else {
+    simState.plants.wind.currentKw = Math.max(0, Number((simState.plants.wind.maxKw * (0.35 + 0.25 * Math.sin(h * 0.4)) + (Math.random() * 0.5 - 0.25)).toFixed(1)));
+  }
+}
+
+function computeHomeLoads() {
+  const h = simState.timeStep;
+  let peakFactor = 1.0;
+  if (h >= 1 && h <= 5) peakFactor = 0.55;
+  else if ((h >= 7 && h <= 9) || (h >= 18 && h <= 22)) peakFactor = 1.35;
+
+  let evSpike = simState.faults.evSurge ? 12.0 : 0;
+
+  simState.homes[0].currentKw = simState.nodeEnabled.home1 ? Number((simState.homes[0].baseKw * peakFactor + evSpike).toFixed(1)) : 0.0;
+  simState.homes[1].currentKw = simState.nodeEnabled.home2 ? Number((simState.homes[1].baseKw * peakFactor).toFixed(1)) : 0.0;
+  simState.homes[2].currentKw = simState.nodeEnabled.home3 ? Number((simState.homes[2].baseKw * peakFactor).toFixed(1)) : 0.0;
+  simState.homes[3].currentKw = simState.nodeEnabled.home4 ? Number((simState.homes[3].baseKw * peakFactor).toFixed(1)) : 0.0;
+}
+
+function runSafeRLDispatch() {
+  computeEnvironmentalRenewables();
+  computeHomeLoads();
+
+  // Feeder trip protection event
+  if (simState.faults.feederTrip) {
+    simState.nodeEnabled.home2 = false;
+    simState.homes[1].currentKw = 0.0;
+  }
+
+  // FDIA cyber attack spoofing Home 3 telemetry
+  if (simState.faults.cyberAttack) {
+    simState.homes[2].currentKw = Number((simState.homes[2].baseKw * 2.5).toFixed(1));
+  }
+
+  simState.currentPrice = getDynamicTariff(simState.timeStep);
+  simState.plants.mainGrid.price = simState.currentPrice;
+
+  const totalRawDemand = simState.homes.reduce((sum, h) => sum + (simState.nodeEnabled[h.key] ? h.currentKw : 0), 0);
+  const availableSolar = simState.nodeEnabled.solar ? simState.plants.solar.currentKw : 0;
+  const availableWind  = simState.nodeEnabled.wind  ? simState.plants.wind.currentKw  : 0;
+  const totalRenewable = availableSolar + availableWind;
+  let netDeficit = totalRawDemand - totalRenewable;
+
+  let actionLog = [];
+  simState.plants.thermal.currentKw = 0;
+  simState.plants.diesel.currentKw = 0;
+  simState.plants.mainGrid.currentKw = 0;
+  simState.bess.powerKw = 0;
+  simState.ev.powerKw = 0;
+  simState.ev.isV2GActive = false;
+
+  let cbfIntervention = false;
+  const isBessActive = simState.nodeEnabled.battery;
+  const isGridAvailable = simState.mainGridOnline && simState.nodeEnabled.mainGrid && !simState.pllSyncing;
+
+  if (isBessActive) {
+    if (simState.bessOverride === 'force_charge') {
+      simState.bess.powerKw = Math.min(10.0, (0.95 - simState.bess.soc) * simState.bess.capacityKwh);
+    } else if (simState.bessOverride === 'force_discharge') {
+      simState.bess.powerKw = -Math.min(10.0, Math.max(0, (simState.bess.soc - 0.15) * simState.bess.capacityKwh));
+    } else if (simState.bessOverride === 'idle') {
+      simState.bess.powerKw = 0;
+    }
+  } else {
+    simState.bess.powerKw = 0;
+  }
+
+  if (isGridAvailable) {
+    if (simState.bessOverride === 'auto' && isBessActive) {
+      if (netDeficit < 0) {
+        const surplus = Math.abs(netDeficit);
+        const chargeRoom = (0.92 - simState.bess.soc) * simState.bess.capacityKwh;
+        const batCharge = Math.min(surplus, 15.0, Math.max(0, chargeRoom));
+        simState.bess.powerKw = batCharge;
+        simState.plants.mainGrid.currentKw = 0;
+        actionLog.push(`⚡ [CLEAN CHARGE] Solar/Wind clean surplus (+${surplus.toFixed(1)} kW) charging into BESS.`);
+      } else if (simState.currentPrice <= 0.14 && simState.bess.soc < 0.90) {
+        const gridChargeRate = Math.min(12.0, (0.90 - simState.bess.soc) * simState.bess.capacityKwh);
+        simState.bess.powerKw = gridChargeRate;
+        simState.plants.mainGrid.currentKw = Math.max(0, netDeficit + gridChargeRate);
+        actionLog.push(`⚡ [VALLEY CHARGE] Off-peak grid power ($${simState.currentPrice.toFixed(2)}/kWh). Charging BESS (+${gridChargeRate.toFixed(1)} kW).`);
+      } else if (simState.currentPrice >= 0.20 && simState.bess.soc > 0.30) {
+        const safeDischarge = Math.min(12.0, (simState.bess.soc - 0.20) * simState.bess.capacityKwh);
+        const dispatched = Math.min(netDeficit, safeDischarge);
+        simState.bess.powerKw = -dispatched;
+        netDeficit -= dispatched;
+        simState.plants.mainGrid.currentKw = Math.max(0, netDeficit);
+        actionLog.push(`🔻 [PEAK ARBITRAGE] Peak tariff ($${simState.currentPrice.toFixed(2)}/kWh). Discharging BESS at ${dispatched.toFixed(1)} kW.`);
+      } else {
+        simState.bess.powerKw = 0;
+        simState.plants.mainGrid.currentKw = Math.max(0, netDeficit);
+      }
+    } else {
+      const netToGrid = netDeficit + (simState.bess.powerKw > 0 ? simState.bess.powerKw : simState.bess.powerKw);
+      simState.plants.mainGrid.currentKw = Math.max(0, netToGrid);
+    }
+  } else {
+    actionLog.push(`🚨 [ISLANDED MICROGRID] Grid detached. Autonomous Safe-RL active.`);
+
+    if (netDeficit <= 0) {
+      const surplus = Math.abs(netDeficit);
+      if (isBessActive && simState.bessOverride === 'auto') {
+        const chargeCap = Math.min(surplus, 15.0, (0.95 - simState.bess.soc) * simState.bess.capacityKwh);
+        simState.bess.powerKw = chargeCap;
+        actionLog.push(`⚡ [ISLAND SURPLUS] Absorbing ${chargeCap.toFixed(1)} kW surplus into BESS.`);
+      }
+      netDeficit = 0;
+    } else {
+      // 1. Central BESS
+      if (isBessActive && simState.bessOverride === 'auto') {
+        if (simState.bess.soc > 0.20 && simState.bess.tempC < 42.0) {
+          const availableKwh = (simState.bess.soc - 0.20) * simState.bess.capacityKwh;
+          const thermalDerate = simState.bess.tempC > 36 ? 0.75 : 1.0;
+          const maxSafeRate = 12.0 * thermalDerate;
+          const bessSupplied = Math.min(netDeficit, maxSafeRate, availableKwh * 0.95);
+          simState.bess.powerKw = -bessSupplied;
+          netDeficit -= bessSupplied;
+          actionLog.push(`🔻 [BESS DISPATCH] BESS supplied ${bessSupplied.toFixed(1)} kW to island bus.`);
+        }
+      }
+
+      // 2. EV V2G
+      if (simState.nodeEnabled.home1 && netDeficit > 1.0 && simState.v2gEnabled && simState.ev.soc > 0.40) {
+        const v2gCapacity = (simState.ev.soc - 0.40) * simState.ev.capacityKwh;
+        const v2gInjection = Math.min(netDeficit, 7.5, v2gCapacity);
+        simState.ev.powerKw = -v2gInjection;
+        simState.ev.isV2GActive = true;
+        netDeficit -= v2gInjection;
+        actionLog.push(`🚗 [V2G DISPATCH] Home 1 EV supplied ${v2gInjection.toFixed(1)} kW.`);
+      }
+
+      // 3. Thermal Peaker
+      if (simState.nodeEnabled.thermal && netDeficit > 0.2) {
+        const thermalGen = Math.min(netDeficit, simState.plants.thermal.maxKw);
+        simState.plants.thermal.currentKw = thermalGen;
+        netDeficit -= thermalGen;
+        actionLog.push(`🔥 [PEAKER] Thermal plant dispatched ${thermalGen.toFixed(1)} kW.`);
+      }
+
+      // 4. Diesel Generator
+      if (simState.nodeEnabled.diesel && netDeficit > 0.2) {
+        const dieselGen = Math.min(netDeficit, simState.plants.diesel.maxKw);
+        simState.plants.diesel.currentKw = dieselGen;
+        netDeficit -= dieselGen;
+        actionLog.push(`⛽ [DIESEL] Diesel Gen dispatched ${dieselGen.toFixed(1)} kW.`);
+      }
+    }
+  }
+
+  // Calculate actual total active generation on the microgrid bus
+  const totalGen = (isGridAvailable ? simState.plants.mainGrid.currentKw : 0) +
+                   (simState.nodeEnabled.solar ? simState.plants.solar.currentKw : 0) +
+                   (simState.nodeEnabled.wind ? simState.plants.wind.currentKw : 0) +
+                   (simState.nodeEnabled.thermal ? simState.plants.thermal.currentKw : 0) +
+                   (simState.nodeEnabled.diesel ? simState.plants.diesel.currentKw : 0) +
+                   (isBessActive && simState.bess.powerKw < 0 ? Math.abs(simState.bess.powerKw) : 0) +
+                   (simState.nodeEnabled.home1 && simState.v2gEnabled && simState.ev.powerKw < 0 ? Math.abs(simState.ev.powerKw) : 0);
+
+  if (totalGen <= 0.05) {
+    // SYSTEM BLACKOUT: ZERO GENERATION AVAILABLE!
+    simState.busEnergized = false;
+    simState.homes.forEach(h => {
+      h.deliveredKw = 0.0;
+      h.isShed = true;
+    });
+    if (simState.bess.powerKw > 0) simState.bess.powerKw = 0; // Battery cannot charge from a dead bus
+    simState.frequency = 0.00;
+    simState.voltage = 0.000;
+    simState.rocof = 0.00;
+    simState.reactivePowerQ = 0.0;
+    simState.powerFactor = 0.00;
+    simState.particles = [];
+
+    if (!simState.wasBlackout) {
+      addLogMessage("🚨 [TOTAL BLACKOUT] ALL POWER SOURCES ARE OFF! Central bus de-energized (0V / 0Hz). Bus supplies 0.0 kW to homes.");
+      simState.wasBlackout = true;
+    }
+    cbfIntervention = true;
+  } else {
+    // BUS IS ENERGIZED
+    simState.busEnergized = true;
+    if (simState.wasBlackout) {
+      addLogMessage("⚡ [BLACK START / RESTORED] Generation detected! Central microgrid bus energized.");
+      simState.wasBlackout = false;
+    }
+
+    let powerForHomes = totalGen - (isBessActive && simState.bess.powerKw > 0 ? simState.bess.powerKw : 0);
+    powerForHomes = Math.max(0, powerForHomes);
+
+    if (powerForHomes >= totalRawDemand) {
+      simState.homes.forEach(h => {
+        h.deliveredKw = simState.nodeEnabled[h.key] ? h.currentKw : 0.0;
+        h.isShed = false;
+      });
+    } else {
+      // DEFICIT LOAD SHEDDING: Prioritize critical loads
+      cbfIntervention = true;
+      let pool = powerForHomes;
+      const priorityOrder = [3, 0, 1, 2]; // Priority: Clinic (Home 4), Villa (Home 1), Eco (Home 2), AC (Home 3)
+
+      simState.homes.forEach(h => { h.deliveredKw = 0; h.isShed = true; });
+
+      priorityOrder.forEach(idx => {
+        const h = simState.homes[idx];
+        if (simState.nodeEnabled[h.key]) {
+          if (pool >= h.currentKw) {
+            h.deliveredKw = h.currentKw;
+            pool -= h.currentKw;
+            h.isShed = false;
+          } else if (pool > 0.2) {
+            h.deliveredKw = Number(pool.toFixed(1));
+            pool = 0;
+            h.isShed = true;
+            actionLog.push(`⚠️ [CBF UFLS] Partially throttled ${h.name} to ${h.deliveredKw} kW.`);
+          } else {
+            h.deliveredKw = 0.0;
+            h.isShed = true;
+            actionLog.push(`✂️ [CBF LOAD SHED] Shed 100% of ${h.name} due to generation deficit.`);
+          }
+        }
+      });
+    }
+
+    if (isGridAvailable) {
+      simState.frequency = Number((50.00 + (Math.random() * 0.03 - 0.015)).toFixed(2));
+      simState.voltage = Number((1.000 + (Math.random() * 0.004 - 0.002)).toFixed(3));
+      simState.rocof = 0.01;
+      simState.powerFactor = 0.98;
+      simState.reactivePowerQ = 1.2;
+    } else {
+      const deliveredTotal = simState.homes.reduce((sum, h) => sum + h.deliveredKw, 0);
+      const effectiveLoad = deliveredTotal + (isBessActive && simState.bess.powerKw > 0 ? simState.bess.powerKw : 0);
+      const powerImbalance = totalGen - effectiveLoad;
+
+      simState.rocof = Number((-powerImbalance * 0.12).toFixed(2));
+      simState.frequency = Number((50.00 + powerImbalance * 0.038 + (Math.random() * 0.02 - 0.01)).toFixed(2));
+      simState.frequency = Math.max(48.5, Math.min(51.2, simState.frequency));
+
+      const totalReactiveLoad = simState.homes.reduce((sum, h) => sum + (simState.nodeEnabled[h.key] && h.deliveredKw > 0 ? h.powerQ : 0), 0);
+      const qComp = (isBessActive ? simState.bess.reactiveQ : 0) + (simState.nodeEnabled.solar ? simState.plants.solar.currentQ : 0);
+      const qImbalance = qComp - totalReactiveLoad;
+      simState.voltage = Number((1.000 + qImbalance * 0.004 + (Math.random() * 0.003 - 0.0015)).toFixed(3));
+      simState.voltage = Math.max(0.920, Math.min(1.080, simState.voltage));
+      simState.reactivePowerQ = Number(totalReactiveLoad.toFixed(1));
+      simState.powerFactor = Number((totalGen / Math.sqrt(totalGen * totalGen + totalReactiveLoad * totalReactiveLoad)).toFixed(2)) || 0.98;
+    }
+  }
+
+  if (isBessActive && simState.busEnergized) {
+    if (simState.bess.powerKw > 0) {
+      const addedKwh = (simState.bess.powerKw * 0.95) * 1.0;
+      simState.bess.soc = Math.min(1.0, simState.bess.soc + addedKwh / simState.bess.capacityKwh);
+      simState.bess.tempC = Math.max(22.0, Math.min(42.0, simState.bess.tempC + 0.3));
+    } else if (simState.bess.powerKw < 0) {
+      const pAbs = Math.abs(simState.bess.powerKw);
+      const removedKwh = (pAbs / 0.95) * 1.0;
+      simState.bess.soc = Math.max(0.08, simState.bess.soc - removedKwh / simState.bess.capacityKwh);
+      simState.bess.cycles += (pAbs / simState.bess.capacityKwh) * 0.5;
+      simState.bess.health = Math.max(82.0, 100.0 - (simState.bess.cycles * 0.0011));
+      simState.bess.tempC = Math.max(22.0, Math.min(46.0, simState.bess.tempC + 0.5));
+    } else {
+      simState.bess.tempC = Math.max(24.0, simState.bess.tempC - 0.3);
+    }
+  }
+
+  if (simState.ev.powerKw < 0 && simState.busEnergized) {
+    const evDisch = Math.abs(simState.ev.powerKw);
+    simState.ev.soc = Math.max(0.20, simState.ev.soc - (evDisch / 0.92) / simState.ev.capacityKwh);
+  }
+
+  const cleanKw = (simState.nodeEnabled.solar ? simState.plants.solar.currentKw : 0) + (simState.nodeEnabled.wind ? simState.plants.wind.currentKw : 0);
+  if (simState.busEnergized) {
+    simState.savingsTotal += (cleanKw * simState.currentPrice + (simState.bess.powerKw < 0 ? Math.abs(simState.bess.powerKw) * 0.15 : 0)) * 0.10;
+    
+    // Sustainable vs Non-Sustainable savings calculation
+    const stepHours = 0.05;
+    const cleanKwh = cleanKw * stepHours;
+    const avoidedFossilCostRate = 0.38; // $/kWh average marginal cost of thermal peaker & diesel gen
+    const cleanLcoeRate = 0.06;         // $/kWh solar/wind levelized cost
+    const netSavingPerKwh = avoidedFossilCostRate - cleanLcoeRate;
+
+    simState.sustainableSavings.cleanKwhDelivered += cleanKwh;
+    simState.sustainableSavings.totalMoneySaved += cleanKwh * netSavingPerKwh;
+    simState.sustainableSavings.fossilCostAvoided += cleanKwh * avoidedFossilCostRate;
+    simState.sustainableSavings.co2AvoidedKg += cleanKwh * 0.65;
+  }
+
+  actionLog.forEach(log => addLogMessage(log));
+  updateUI(cbfIntervention);
+}
+
+function requestGridToggle() {
+  if (simState.mainGridOnline && simState.nodeEnabled.mainGrid) {
+    simState.mainGridOnline = false;
+    simState.nodeEnabled.mainGrid = false;
+    if (simState.pllTimer) {
+      clearInterval(simState.pllTimer);
+      simState.pllTimer = null;
+    }
+    simState.pllSyncing = false;
+    addLogMessage("⚠️ [OPERATOR BREAKER] Main Grid opened. Microgrid is now ISLANDED.");
+    runSafeRLDispatch();
+  } else {
+    if (simState.pllSyncing) {
+      forceCompleteSync();
+      return;
+    }
+    startPllResynchronization();
+  }
+}
+
+function startPllResynchronization() {
+  simState.pllSyncing = true;
+  simState.pllProgress = 0;
+  simState.pllPhaseDiff = 150.0;
+  
+  const synchroBox = document.getElementById('synchroscopeBox');
+  const syncPill = document.getElementById('syncPill');
+  if (synchroBox) synchroBox.classList.remove('hidden');
+  if (syncPill) {
+    syncPill.classList.remove('hidden');
+    syncPill.classList.add('flex');
+  }
+
+  addLogMessage("🔄 [IEEE 1547 SYNCHROCHECK] Phase-Locked Loop engaged: Matching frequency & phase angle...");
+
+  const gridBtn = document.getElementById('toggleGridBtn');
+  const gridBtnText = document.getElementById('gridBtnText');
+  if (gridBtn && gridBtnText) {
+    gridBtn.className = "px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md bg-amber-600 hover:bg-amber-500 text-white animate-pulse";
+    gridBtnText.innerText = "SYNCING (PLL)...";
+  }
+
+  if (simState.pllTimer) clearInterval(simState.pllTimer);
+
+  simState.pllTimer = setInterval(() => {
+    simState.pllProgress += 1;
+    simState.frequency += (50.00 - simState.frequency) * 0.35;
+    simState.voltage += (1.000 - simState.voltage) * 0.35;
+    simState.pllPhaseDiff = Math.max(0, simState.pllPhaseDiff - 18.0);
+
+    const needle = document.getElementById('synchroNeedle');
+    if (needle) needle.style.transform = `rotate(${simState.pllPhaseDiff - 90}deg)`;
+
+    const freqDiff = Math.abs(simState.frequency - 50.00);
+    const syncStatusMsg = document.getElementById('syncStatusMsg');
+
+    document.getElementById('syncPhaseDiff').innerText = `Δθ: ${simState.pllPhaseDiff.toFixed(1)}°`;
+    document.getElementById('syncFreqDiff').innerText = `Δf: ${freqDiff.toFixed(2)} Hz`;
+
+    if (simState.pllProgress <= 3) {
+      if (syncStatusMsg) syncStatusMsg.innerText = "Aligning Inverter Governors...";
+    } else if (simState.pllProgress <= 6) {
+      if (syncStatusMsg) syncStatusMsg.innerText = "Phase Angle Approaching 0°...";
+    } else {
+      if (syncStatusMsg) {
+        syncStatusMsg.innerText = "PERMIT TO CLOSE: SAFE";
+        syncStatusMsg.className = "text-[9px] font-bold text-emerald-400";
+      }
+    }
+
+    if (simState.pllPhaseDiff <= 4.0 || simState.pllProgress >= 8) {
+      forceCompleteSync();
+    }
+  }, 240);
+}
+
+function forceCompleteSync() {
+  if (simState.pllTimer) {
+    clearInterval(simState.pllTimer);
+    simState.pllTimer = null;
+  }
+  simState.pllSyncing = false;
+  simState.mainGridOnline = true;
+  simState.nodeEnabled.mainGrid = true;
+  simState.frequency = 50.00;
+  simState.voltage = 1.000;
+  simState.pllPhaseDiff = 0;
+
+  const synchroBox = document.getElementById('synchroscopeBox');
+  const syncPill = document.getElementById('syncPill');
+  if (synchroBox) synchroBox.classList.add('hidden');
+  if (syncPill) {
+    syncPill.classList.add('hidden');
+    syncPill.classList.remove('flex');
+  }
+
+  addLogMessage("✅ [SYNCHRO-LOCKED] Breaker closed successfully without electrical arc.");
+  runSafeRLDispatch();
+}
+
+function setBessMode(mode) {
+  simState.bessOverride = mode;
+  addLogMessage(`[OPERATOR] BESS Mode set to: ${mode.toUpperCase()}`);
+  runSafeRLDispatch();
+}
+
+function triggerSolarSurplus() {
+  simState.faults.solarSurplus = !simState.faults.solarSurplus;
+  simState.faults.cloudShock = false;
+  simState.nodeEnabled.solar = true;
+  const btn = document.getElementById('btnSolarSurplus');
+  if (simState.faults.solarSurplus) {
+    btn.classList.add('ring-2', 'ring-emerald-400', 'bg-emerald-950/60');
+    addLogMessage("☀️⚡ [SOLAR SURGE] Midday sunshine boosted to 28+ kW! Generation exceeds demand — BESS actively CHARGING!");
+  } else {
+    btn.classList.remove('ring-2', 'ring-emerald-400', 'bg-emerald-950/60');
+    addLogMessage("☀️ [SOLAR SURGE] Restored nominal irradiance.");
+  }
+  runSafeRLDispatch();
+}
+
+function triggerNightValley() {
+  simState.faults.nightValley = !simState.faults.nightValley;
+  const btn = document.getElementById('btnNightValley');
+  if (simState.faults.nightValley) {
+    btn.classList.add('ring-2', 'ring-blue-400', 'bg-blue-950/60');
+    addLogMessage("🌙💰 [VALLEY TARIFF] Grid tariff dropped to $0.07/kWh! RL agent CHARGING BESS from cheap grid power.");
+  } else {
+    btn.classList.remove('ring-2', 'ring-blue-400', 'bg-blue-950/60');
+    addLogMessage("💰 [STANDARD TARIFF] Resumed standard 24h tariff.");
+  }
+  runSafeRLDispatch();
+}
+
+function triggerFault(type) {
+  if (type === 'cloud_shock') {
+    simState.faults.cloudShock = !simState.faults.cloudShock;
+    if (simState.faults.cloudShock) {
+      simState.faults.solarSurplus = false;
+      unhighlightButton('btnSolarSurplus');
+      highlightButton('faultCloudBtn');
+      addLogMessage("🌩️ [FAULT: CLOUD SHOCK] Dense storm front! Solar crashed by 85%.");
+    } else {
+      unhighlightButton('faultCloudBtn');
+      addLogMessage("☀️ [CLEARED: CLOUD TRANSIENT] Cloud cover passed; solar irradiance recovered.");
+    }
+  } else if (type === 'ev_surge') {
+    simState.faults.evSurge = !simState.faults.evSurge;
+    if (simState.faults.evSurge) {
+      simState.nodeEnabled.home1 = true;
+      highlightButton('faultEvBtn');
+      addLogMessage("⚡ [DISTURBANCE: EV SURGE] DC Supercharger surge (+12 kW).");
+    } else {
+      unhighlightButton('faultEvBtn');
+      addLogMessage("🚗 [NORMALIZED: EV SURGE] EV Supercharging surge ended; nominal home load resumed.");
+    }
+  } else if (type === 'feeder_trip') {
+    simState.faults.feederTrip = !simState.faults.feederTrip;
+    if (simState.faults.feederTrip) {
+      highlightButton('faultFeederBtn');
+      addLogMessage("💥 [CONTINGENCY: FEEDER TRIP] Thermal overload line trip on Home 2 feeder.");
+    } else {
+      simState.nodeEnabled.home2 = true;
+      unhighlightButton('faultFeederBtn');
+      addLogMessage("🔌 [RECLOSED: FEEDER TRIP] Feeder breaker reclosed; Home 2 line energized.");
+    }
+  } else if (type === 'cyber_attack') {
+    simState.faults.cyberAttack = !simState.faults.cyberAttack;
+    if (simState.faults.cyberAttack) {
+      highlightButton('faultCyberBtn');
+      addLogMessage("👾 [CYBER FDIA DETECTED] False Data Injection on Home 3 meter!");
+    } else {
+      unhighlightButton('faultCyberBtn');
+      addLogMessage("🛡️ [FDIA MITIGATED] Cyber attack neutralized; secure telemetry restored for Home 3.");
+    }
+  }
+  runSafeRLDispatch();
+}
+
+function highlightButton(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('ring-2', 'ring-amber-400', 'bg-amber-950/60');
+}
+
+function unhighlightButton(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('ring-2', 'ring-amber-400', 'ring-emerald-400', 'ring-blue-400', 'bg-amber-950/60', 'bg-emerald-950/60', 'bg-blue-950/60');
+}
+
+function updateUI(cbfIntervention) {
+  const statusPill = document.getElementById('microgridStatusPill');
+  if (statusPill) {
+    if (!simState.busEnergized) {
+      statusPill.className = "text-[10px] bg-rose-950 text-rose-300 border border-rose-600 px-2 py-0.5 rounded-full font-bold animate-pulse";
+      statusPill.innerText = "🚨 SYSTEM BLACKOUT (DEAD BUS)";
+    } else if (simState.mainGridOnline && simState.nodeEnabled.mainGrid) {
+      statusPill.className = "text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded-full font-bold";
+      statusPill.innerText = "GRID CONNECTED (IEEE 1547)";
+    } else {
+      statusPill.className = "text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded-full font-bold";
+      statusPill.innerText = "ISLANDED (SAFE-RL AUTONOMOUS)";
+    }
+  }
+
+  const kpiFreq = document.getElementById('kpiFreq');
+  const kpiRocof = document.getElementById('kpiRocof');
+  const kpiVoltage = document.getElementById('kpiVoltage');
+  const kpiQ = document.getElementById('kpiQ');
+  const kpiPf = document.getElementById('kpiPf');
+
+  if (!simState.busEnergized) {
+    kpiFreq.innerText = "0.00";
+    kpiFreq.className = "text-lg font-black text-rose-500 font-mono animate-pulse";
+    kpiRocof.innerText = "df/dt: 0.00 Hz/s";
+    kpiRocof.className = "text-rose-400 font-mono font-bold";
+
+    kpiVoltage.innerText = "0.000";
+    kpiVoltage.className = "text-lg font-black text-rose-500 font-mono animate-pulse";
+    kpiQ.innerText = "Q: 0.0 kVAR";
+    kpiPf.innerText = "PF: 0.00";
+  } else {
+    kpiFreq.innerText = simState.frequency.toFixed(2);
+    kpiFreq.className = (simState.frequency < 49.5 || simState.frequency > 50.5) ? "text-lg font-black text-amber-400 font-mono" : "text-lg font-black text-emerald-400 font-mono";
+    kpiRocof.innerText = `df/dt: ${simState.rocof > 0 ? '+' : ''}${simState.rocof.toFixed(2)} Hz/s`;
+    kpiRocof.className = "text-slate-300 font-mono";
+
+    kpiVoltage.innerText = simState.voltage.toFixed(3);
+    kpiVoltage.className = (simState.voltage < 0.95 || simState.voltage > 1.05) ? "text-lg font-black text-amber-400 font-mono" : "text-lg font-black text-cyan-400 font-mono";
+    kpiQ.innerText = `Q: +${simState.reactivePowerQ.toFixed(1)} kVAR`;
+    kpiPf.innerText = `PF: ${simState.powerFactor.toFixed(2)}`;
+  }
+
+  document.getElementById('kpiSoc').innerText = (simState.bess.soc * 100).toFixed(1);
+  document.getElementById('kpiTemp').innerText = `${simState.bess.tempC.toFixed(1)}°C`;
+  document.getElementById('kpiHealth').innerText = `Health: ${simState.bess.health.toFixed(1)}%`;
+  document.getElementById('kpiSavings').innerText = `$${simState.savingsTotal.toFixed(2)}`;
+  document.getElementById('kpiTariff').innerText = `$${simState.currentPrice.toFixed(2)}`;
+
+  const totalGen = (simState.mainGridOnline && simState.nodeEnabled.mainGrid && !simState.pllSyncing ? simState.plants.mainGrid.currentKw : 0) +
+                   (simState.nodeEnabled.solar ? simState.plants.solar.currentKw : 0) +
+                   (simState.nodeEnabled.wind ? simState.plants.wind.currentKw : 0) +
+                   (simState.nodeEnabled.thermal ? simState.plants.thermal.currentKw : 0) +
+                   (simState.nodeEnabled.diesel ? simState.plants.diesel.currentKw : 0) +
+                   (simState.nodeEnabled.battery && simState.bess.powerKw < 0 ? Math.abs(simState.bess.powerKw) : 0) +
+                   (simState.nodeEnabled.home1 && simState.v2gEnabled && simState.ev.powerKw < 0 ? Math.abs(simState.ev.powerKw) : 0);
+
+  const totalDelivered = simState.homes.reduce((sum, h) => sum + h.deliveredKw, 0);
+  const totalRawDemand = simState.homes.reduce((sum, h) => sum + (simState.nodeEnabled[h.key] ? h.currentKw : 0), 0);
+
+  document.getElementById('kpiGen').innerText = totalGen.toFixed(1);
+
+  if (!simState.busEnergized) {
+    document.getElementById('kpiLoad').innerText = `Load: 0.0 kW (${totalRawDemand.toFixed(1)} kW Outage)`;
+    document.getElementById('kpiLoad').className = "text-rose-400 font-mono font-bold";
+    document.getElementById('valGenSummary').innerText = `0.0 kW (DEAD BUS)`;
+    document.getElementById('valLoadSummary').innerText = `0.0 kW (${totalRawDemand.toFixed(1)} kW demand)`;
+  } else {
+    document.getElementById('kpiLoad').innerText = `Load: ${totalDelivered.toFixed(1)} kW`;
+    document.getElementById('kpiLoad').className = "text-slate-300 font-mono";
+    document.getElementById('valGenSummary').innerText = `${totalGen.toFixed(1)} kW`;
+    document.getElementById('valLoadSummary').innerText = `${totalDelivered.toFixed(1)} kW`;
+  }
+
+  const cleanKw = (simState.nodeEnabled.solar ? simState.plants.solar.currentKw : 0) + (simState.nodeEnabled.wind ? simState.plants.wind.currentKw : 0);
+  const cleanPct = totalGen > 0 ? Math.round((cleanKw / totalGen) * 100) : 0;
+  document.getElementById('kpiRenewable').innerText = `${cleanPct}% Clean`;
+
+  // Update Sustainable vs Non-Sustainable Savings Area
+  const hourlySavingsRate = cleanKw * (0.38 - 0.06);
+  const dieselLiters = simState.sustainableSavings.cleanKwhDelivered * 0.25;
+
+  const moneySavedEl = document.getElementById('sustainableMoneySaved');
+  if (moneySavedEl) moneySavedEl.innerText = `$${simState.sustainableSavings.totalMoneySaved.toFixed(2)}`;
+
+  const hourlyRateEl = document.getElementById('sustainableHourlyRate');
+  if (hourlyRateEl) hourlyRateEl.innerText = `+$${hourlySavingsRate.toFixed(2)}/hr`;
+
+  const energyDeliveredEl = document.getElementById('sustainableEnergyDelivered');
+  if (energyDeliveredEl) energyDeliveredEl.innerText = simState.sustainableSavings.cleanKwhDelivered.toFixed(1);
+
+  const cleanShareEl = document.getElementById('sustainableCleanShare');
+  if (cleanShareEl) cleanShareEl.innerText = `${cleanPct}% Clean`;
+
+  const carbonSavedEl = document.getElementById('sustainableCarbonSaved');
+  if (carbonSavedEl) carbonSavedEl.innerText = simState.sustainableSavings.co2AvoidedKg.toFixed(1);
+
+  const fuelSavedEl = document.getElementById('sustainableFuelSaved');
+  if (fuelSavedEl) fuelSavedEl.innerText = `~${dieselLiters.toFixed(1)} L`;
+
+  const fossilDisplacedEl = document.getElementById('sustainableFossilDisplaced');
+  if (fossilDisplacedEl) fossilDisplacedEl.innerText = `$${simState.sustainableSavings.fossilCostAvoided.toFixed(2)}`;
+
+  const cbfStatusEl = document.getElementById('kpiCbfStatus');
+  if (cbfStatusEl) {
+    if (!simState.busEnergized) {
+      cbfStatusEl.className = "text-xs font-extrabold px-1.5 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800 animate-pulse";
+      cbfStatusEl.innerText = "🚨 SYSTEM BLACKOUT";
+    } else if (cbfIntervention) {
+      cbfStatusEl.className = "text-xs font-extrabold px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800 animate-pulse";
+      cbfStatusEl.innerText = "⚠️ UFLS LOAD SHED ACTIVE";
+    } else {
+      cbfStatusEl.className = "text-xs font-extrabold px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800";
+      cbfStatusEl.innerText = "PERMISSIVE (SAFE)";
+    }
+  }
+
+  let activeSources = 0;
+  if (simState.mainGridOnline && simState.nodeEnabled.mainGrid) activeSources++;
+  if (simState.nodeEnabled.solar) activeSources++;
+  if (simState.nodeEnabled.wind) activeSources++;
+  if (simState.nodeEnabled.thermal) activeSources++;
+  if (simState.nodeEnabled.diesel) activeSources++;
+  if (simState.nodeEnabled.battery) activeSources++;
+
+  let activeHomes = 0;
+  if (simState.nodeEnabled.home1) activeHomes++;
+  if (simState.nodeEnabled.home2) activeHomes++;
+  if (simState.nodeEnabled.home3) activeHomes++;
+  if (simState.nodeEnabled.home4) activeHomes++;
+
+  document.getElementById('xaiOnlineCount').innerText = `${activeSources} Sources, ${activeHomes} Homes`;
+
+  const batActionBadge = document.getElementById('kpiBatActionBadge');
+  const batCard = document.getElementById('kpiBatCard');
+  const kpiBatKw = document.getElementById('kpiBatKw');
+  const badgeBess = document.getElementById('badgeBess');
+  const bessDetails = document.getElementById('bessDetails');
+  const xaiBatStatus = document.getElementById('xaiBatStatus');
+  const xaiBatReason = document.getElementById('xaiBatReason');
+
+  if (!simState.nodeEnabled.battery) {
+    batActionBadge.className = "text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-rose-950 text-rose-300 border border-rose-800";
+    batActionBadge.innerText = "ISOLATED (OFF)";
+    batCard.className = "glass-card p-2.5 border-l-4 border-l-rose-600 bg-rose-950/20";
+    kpiBatKw.innerText = `(0.0 kW)`;
+    badgeBess.className = "text-[10px] px-2 py-0.5 rounded font-bold bg-rose-950 text-rose-300 border border-rose-800";
+    badgeBess.innerText = "ISOLATED";
+    bessDetails.innerText = "BMS Switched OFF";
+    xaiBatStatus.innerText = "ISOLATED (OFF)";
+    xaiBatStatus.className = "text-rose-400 font-mono";
+    xaiBatReason.innerText = "Operator Manual Isolation";
+  } else if (!simState.busEnergized) {
+    batActionBadge.className = "text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-rose-950 text-rose-300 border border-rose-800";
+    batActionBadge.innerText = "BUS DEAD (0 kW)";
+    batCard.className = "glass-card p-2.5 border-l-4 border-l-slate-600";
+    kpiBatKw.className = "text-xs font-mono font-bold text-slate-400 ml-1";
+    kpiBatKw.innerText = `(0.0 kW)`;
+    badgeBess.className = "text-[10px] px-2 py-0.5 rounded font-bold bg-slate-800 text-slate-400";
+    badgeBess.innerText = "STANDBY (0.0 kW)";
+    bessDetails.innerText = "Dead Bus Protection";
+    xaiBatStatus.innerText = "STANDBY (0.0 kW)";
+    xaiBatStatus.className = "text-slate-400 font-mono";
+    xaiBatReason.innerText = "No Bus Potential";
+  } else if (simState.bess.powerKw > 0) {
+    batActionBadge.className = "text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-emerald-950 text-emerald-300 border border-emerald-700 animate-pulse";
+    batActionBadge.innerText = "⚡ CHARGING";
+    batCard.className = "glass-card p-2.5 border-l-4 border-l-emerald-500 bg-emerald-950/20";
+    kpiBatKw.className = "text-xs font-mono font-bold text-emerald-400 ml-1";
+    kpiBatKw.innerText = `(+${simState.bess.powerKw.toFixed(1)} kW)`;
+    badgeBess.className = "text-[10px] px-2 py-0.5 rounded font-bold bg-emerald-950 text-emerald-300 border border-emerald-700 animate-pulse";
+    badgeBess.innerText = `CHARGING (+${simState.bess.powerKw.toFixed(1)} kW)`;
+    bessDetails.innerText = `Absorbing Surplus / Cheap Power`;
+    xaiBatStatus.innerText = `CHARGING (+${simState.bess.powerKw.toFixed(1)} kW)`;
+    xaiBatStatus.className = "text-emerald-400 font-mono font-bold";
+    xaiBatReason.innerText = simState.currentPrice <= 0.14 ? `Valley Grid ($${simState.currentPrice.toFixed(2)}/kWh)` : `Clean Solar Surplus`;
+  } else if (simState.bess.powerKw < 0) {
+    batActionBadge.className = "text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-blue-950 text-blue-300 border border-blue-800";
+    batActionBadge.innerText = "🔻 DISCHARGING";
+    batCard.className = "glass-card p-2.5 border-l-4 border-l-blue-500";
+    kpiBatKw.className = "text-xs font-mono font-bold text-blue-300 ml-1";
+    kpiBatKw.innerText = `(-${Math.abs(simState.bess.powerKw).toFixed(1)} kW)`;
+    badgeBess.className = "text-[10px] px-2 py-0.5 rounded font-bold bg-blue-950 text-blue-400 border border-blue-800";
+    badgeBess.innerText = `DISCHARGING (-${Math.abs(simState.bess.powerKw).toFixed(1)} kW)`;
+    bessDetails.innerText = `Discharging to save peak cost`;
+    xaiBatStatus.innerText = `DISCHARGING (-${Math.abs(simState.bess.powerKw).toFixed(1)} kW)`;
+    xaiBatStatus.className = "text-blue-300 font-mono font-bold";
+    xaiBatReason.innerText = `Peak Tariff ($${simState.currentPrice.toFixed(2)}/kWh)`;
+  } else {
+    batActionBadge.className = "text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-slate-800 text-slate-300 border border-slate-700";
+    batActionBadge.innerText = "⏸ IDLE";
+    batCard.className = "glass-card p-2.5 border-l-4 border-l-slate-600";
+    kpiBatKw.className = "text-xs font-mono font-bold text-slate-400 ml-1";
+    kpiBatKw.innerText = `(0.0 kW)`;
+    badgeBess.className = "text-[10px] px-2 py-0.5 rounded font-bold bg-slate-800 text-slate-400";
+    badgeBess.innerText = "STANDBY (0.0 kW)";
+    xaiBatStatus.innerText = "IDLE (0.0 kW)";
+    xaiBatStatus.className = "text-slate-400 font-mono";
+    xaiBatReason.innerText = "Power Balance Satisfied";
+  }
+
+  updateCardButton('cardBtnSolar', simState.nodeEnabled.solar, 'ON', 'OFF');
+  updateCardButton('cardBtnWind', simState.nodeEnabled.wind, 'ON', 'OFF');
+  updateCardButton('cardBtnThermal', simState.nodeEnabled.thermal, 'ARMED', 'DISABLED');
+  updateCardButton('cardBtnDiesel', simState.nodeEnabled.diesel, 'ARMED', 'DISABLED');
+  updateCardButton('cardBtnBess', simState.nodeEnabled.battery, 'ONLINE', 'ISOLATED');
+
+  simState.homes.forEach((h, idx) => {
+    const valEl = document.getElementById(`valHome${idx + 1}`);
+    const btnEl = document.getElementById(`cardBtnHome${idx + 1}`);
+    const isNodeOn = simState.nodeEnabled[h.key];
+
+    if (!isNodeOn) {
+      if (valEl) valEl.innerText = "0.0 kW";
+      if (btnEl) {
+        btnEl.className = "node-toggle-btn bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700";
+        btnEl.innerText = "TRIPPED";
+      }
+    } else if (!simState.busEnergized) {
+      if (valEl) valEl.innerText = `0.0 kW (BLACKOUT)`;
+      if (btnEl) {
+        btnEl.className = "node-toggle-btn bg-rose-950 text-rose-400 border border-rose-800 animate-pulse";
+        btnEl.innerText = "NO SUPPLY";
+      }
+    } else if (h.isShed) {
+      if (valEl) valEl.innerText = `${h.deliveredKw.toFixed(1)} kW (SHED)`;
+      if (btnEl) {
+        btnEl.className = "node-toggle-btn bg-amber-950 text-amber-400 border border-amber-800";
+        btnEl.innerText = h.deliveredKw > 0 ? "CURTAILED" : "LOAD SHED";
+      }
+    } else {
+      if (valEl) valEl.innerText = `${h.deliveredKw.toFixed(1)} kW`;
+      if (btnEl) {
+        btnEl.className = "node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900";
+        btnEl.innerText = "POWERED";
+      }
+    }
+  });
+
+  document.getElementById('valSolar').innerText = `${simState.plants.solar.currentKw.toFixed(1)} kW`;
+  document.getElementById('valWind').innerText = `${simState.plants.wind.currentKw.toFixed(1)} kW`;
+  
+  const badgeThermal = document.getElementById('badgeThermal');
+  if (simState.plants.thermal.currentKw > 0) {
+    badgeThermal.className = "text-[10px] px-1.5 py-0.5 rounded font-bold bg-orange-950 text-orange-400 border border-orange-800";
+    badgeThermal.innerText = `ACTIVE (${simState.plants.thermal.currentKw.toFixed(1)} kW)`;
+  } else {
+    badgeThermal.className = "text-[10px] px-1.5 py-0.5 rounded font-bold bg-slate-800 text-slate-400";
+    badgeThermal.innerText = simState.nodeEnabled.thermal ? "STANDBY (0 kW)" : "DISABLED";
+  }
+
+  const badgeDiesel = document.getElementById('badgeDiesel');
+  if (simState.plants.diesel.currentKw > 0) {
+    badgeDiesel.className = "text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-950 text-rose-400 border border-rose-800 animate-pulse";
+    badgeDiesel.innerText = `DISPATCHED (${simState.plants.diesel.currentKw.toFixed(1)} kW)`;
+  } else {
+    badgeDiesel.className = "text-[10px] px-1.5 py-0.5 rounded font-bold bg-slate-800 text-slate-400";
+    badgeDiesel.innerText = simState.nodeEnabled.diesel ? "COLD RESERVE" : "DISABLED";
+  }
+
+  document.getElementById('timeClock').innerText = `${String(simState.timeStep).padStart(2, '0')}:00`;
+
+  const gridBtn = document.getElementById('toggleGridBtn');
+  const gridBtnText = document.getElementById('gridBtnText');
+  const gridDot = document.getElementById('gridDot');
+  const cardBtnMainGrid = document.getElementById('cardBtnMainGrid');
+
+  if (simState.mainGridOnline && simState.nodeEnabled.mainGrid) {
+    gridBtn.className = "px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md bg-emerald-600 hover:bg-emerald-500 text-white";
+    gridBtnText.innerText = "CONNECTED";
+    gridDot.className = "w-2 h-2 rounded-full bg-emerald-200 animate-ping";
+    if (cardBtnMainGrid) {
+      cardBtnMainGrid.className = "node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900";
+      cardBtnMainGrid.innerText = "ONLINE";
+    }
+  } else if (simState.pllSyncing) {
+    gridBtn.className = "px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md bg-amber-600 hover:bg-amber-500 text-white animate-pulse";
+    gridBtnText.innerText = "SYNCING (PLL)...";
+    gridDot.className = "w-2 h-2 rounded-full bg-amber-200 animate-ping";
+    if (cardBtnMainGrid) {
+      cardBtnMainGrid.className = "node-toggle-btn bg-amber-950 text-amber-400 border border-amber-800 animate-pulse";
+      cardBtnMainGrid.innerText = "SYNCING";
+    }
+  } else {
+    gridBtn.className = "px-3 py-1 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md bg-rose-600 hover:bg-rose-500 text-white animate-pulse";
+    gridBtnText.innerText = "TRIPPED [OFF]";
+    gridDot.className = "w-2 h-2 rounded-full bg-rose-200";
+    if (cardBtnMainGrid) {
+      cardBtnMainGrid.className = "node-toggle-btn bg-rose-950 text-rose-400 border border-rose-800";
+      cardBtnMainGrid.innerText = "TRIPPED";
+    }
+  }
+}
+
+function updateCardButton(id, isEnabled, onText, offText) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  if (isEnabled) {
+    btn.className = "node-toggle-btn bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900";
+    btn.innerText = onText;
+  } else {
+    btn.className = "node-toggle-btn bg-rose-950 text-rose-400 border border-rose-800 hover:bg-rose-900";
+    btn.innerText = offText;
+  }
+}
+
+function addLogMessage(msg) {
+  const terminal = document.getElementById('logTerminal');
+  const div = document.createElement('div');
+
+  if (msg.includes('⚡') || msg.includes('CHARGING') || msg.includes('SYNCHRO-LOCKED') || msg.includes('RESTORED')) {
+    div.className = 'text-emerald-300 font-bold';
+  } else if (msg.includes('🚨') || msg.includes('FAULT') || msg.includes('TRIPPED') || msg.includes('SHUTDOWN')) {
+    div.className = 'text-rose-400 font-bold';
+  } else if (msg.includes('V2G') || msg.includes('ARBITRAGE') || msg.includes('PEAK')) {
+    div.className = 'text-purple-300 font-medium';
+  } else if (msg.includes('VALLEY') || msg.includes('PLL')) {
+    div.className = 'text-blue-300 font-semibold';
+  } else {
+    div.className = 'text-slate-400';
+  }
+
+  div.innerText = msg;
+  terminal.appendChild(div);
+  terminal.scrollTop = terminal.scrollHeight;
+
+  while (terminal.children.length > 45) {
+    terminal.removeChild(terminal.firstChild);
+  }
+}
+
+function updateHomeLoad(idx, val) {
+  simState.homes[idx].baseKw = parseFloat(val);
+  simState.homes[idx].currentKw = parseFloat(val);
+  runSafeRLDispatch();
+}
+
+function togglePlay() {
+  simState.isPlaying = !simState.isPlaying;
+  document.getElementById('playBtn').innerText = simState.isPlaying ? "⏸" : "▶";
+}
+
+function stepSim(hours = 1) {
+  simState.timeStep = (simState.timeStep + hours) % 24;
+  runSafeRLDispatch();
+}
+
+setInterval(() => {
+  if (simState.isPlaying && !simState.pllSyncing) {
+    stepSim(1);
+  }
+}, 2200);
+
+runSafeRLDispatch();
+</script>
+
+</body>
+</html>
